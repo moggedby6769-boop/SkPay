@@ -153,7 +153,7 @@ app.post("/api/auth/register", async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     if (name.length < 2 || name.length > 40) return res.status(400).json({ error: "Имя должно содержать от 2 до 40 символов." });
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ error: "Укажи корректный email." });
+    if (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ error: "Укажи корректный email." });
     if (password.length < 8 || password.length > 72) return res.status(400).json({ error: "Пароль должен содержать от 8 до 72 символов." });
 
     const passwordHash = await bcrypt.hash(password, 12);
