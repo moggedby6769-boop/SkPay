@@ -1,5 +1,67 @@
-import {useState} from "react";
-import {Home,ShoppingBag,Gift,User,Search,ChevronRight,Sparkles,Star,Gamepad2,Send,ShieldCheck,Zap} from "lucide-react";
-const products=[{id:"stars",name:"Telegram Stars",desc:"Пополнение баланса",price:"от 12 000 сум",icon:Star},{id:"premium",name:"Telegram Premium",desc:"Подписка и функции Premium",price:"от 39 000 сум",icon:Send},{id:"steam",name:"Steam пополнение",desc:"Для игр и покупок",price:"от 25 000 сум",icon:Gamepad2}];
-export default function App(){const [tab,T]=useState("home"),[q,Q]=useState(""),[chosen,C]=useState<any>(null);return <div className="shell"><header><div className="logo"><b>S</b><span>SkPay<small>DIGITAL STORE</small></span></div><span className="status">● ONLINE</span></header>{tab==="home"?<><section className="hero"><div className="eyebrow"><Sparkles size={14}/> DIGITAL STORE</div><h1>Цифровые покупки.<br/><i>Просто и удобно.</i></h1><p>Пополняй, подключай и получай цифровые товары в одном месте.</p><button className="cta" onClick={()=>T("store")}>Открыть магазин <ChevronRight size={17}/></button><div className="hero-icon"><Zap size={42}/></div></section><div className="heading"><div><small>ВЫБИРАЙ СВОЁ</small><h2>Популярное</h2></div><button onClick={()=>T("store")}>Все товары →</button></div><Cards items={products} choose={C}/><div className="trust"><ShieldCheck/><span><b>SkPay — покупки под контролем</b><small>Статусы заказов и поддержка в одном месте</small></span></div></>:tab==="store"?<><div className="page-title"><small>SKPAY CATALOG</small><h1>Магазин</h1></div><label className="search"><Search/><input placeholder="Найти товар..." value={q} onChange={e=>Q(e.target.value)}/></label><Cards items={products.filter(p=>p.name.toLowerCase().includes(q.toLowerCase()))} choose={C}/></>:tab==="bonuses"?<><div className="page-title"><small>SKPAY REWARDS</small><h1>Бонусы</h1></div><div className="bonus"><Gift/><small>ТВОЙ БОНУСНЫЙ БАЛАНС</small><strong>0 <em>SP</em></strong><p>Бонусы начисляются после подтверждения заказов.</p></div><div className="trust"><Star/><span><b>SkPay VIP</b><small>Специальные предложения для постоянных клиентов — скоро.</small></span></div><div className="trust"><Send/><span><b>Реферальная программа</b><small>Приглашай друзей и получай бонусы — скоро.</small></span></div></>:<><div className="page-title"><small>SKPAY ID</small><h1>Профиль</h1></div><div className="profile"><b>S</b><span><strong>Гость SkPay</strong><small>Подключение Telegram — следующий этап</small></span></div><div className="trust"><ShoppingBag/><span><b>Мои заказы</b><small>История заказов появится после подключения сервера.</small></span></div></>}<nav>{[["home",Home,"Главная"],["store",ShoppingBag,"Магазин"],["bonuses",Gift,"Бонусы"],["profile",User,"Профиль"]].map(([id,I,label]:any)=><button className={tab===id?"active":""} onClick={()=>T(id)}><I/><small>{label}</small></button>)}</nav>{chosen&&<div className="overlay" onClick={()=>C(null)}><div className="sheet" onClick={e=>e.stopPropagation()}><button className="close" onClick={()=>C(null)}>×</button><small>ТОВАР</small><h2>{chosen.name}</h2><p>{chosen.desc}</p><b>{chosen.price}</b><p className="disclaimer">Демо-каталог. Реальные заказы и оплата ещё не подключены.</p><button className="cta" onClick={()=>C(null)}>Понятно</button></div></div>}</div>}
-function Cards({items,choose}:any){return <div className="cards">{items.map((p:any)=>{const I=p.icon;return <button className="product" onClick={()=>choose(p)}><span className="picon"><I/></span><span className="ptext"><b>{p.name}</b><small>{p.desc}</small><strong>{p.price}</strong></span><ChevronRight className="arrow"/></button>})}</div>}
+import { useEffect, useState } from "react";
+import { Shield, Zap, Globe2, ChevronRight, UserRound, CircleHelp, LockKeyhole, Check, Signal, Menu } from "lucide-react";
+
+declare global { interface Window { Telegram?: { WebApp?: { ready: () => void; expand: () => void; colorScheme?: string; initData?: string } } } }
+
+const regions = [
+  { id: "de", name: "Германия", city: "Франкфурт", flag: "🇩🇪", tag: "Европа" },
+  { id: "nl", name: "Нидерланды", city: "Амстердам", flag: "🇳🇱", tag: "Европа" },
+  { id: "fi", name: "Финляндия", city: "Хельсинки", flag: "🇫🇮", tag: "Европа" },
+  { id: "us", name: "США", city: "Нью-Йорк", flag: "🇺🇸", tag: "Америка" }
+];
+
+export default function App() {
+  const [selected, setSelected] = useState("de");
+  const [tab, setTab] = useState("home");
+  const [notice, setNotice] = useState(false);
+
+  useEffect(() => {
+    window.Telegram?.WebApp?.ready();
+    window.Telegram?.WebApp?.expand();
+  }, []);
+
+  const region = regions.find(item => item.id === selected)!;
+
+  return <main className="app-shell">
+    <header className="topbar">
+      <div className="brand"><div className="brand-mark"><Shield size={21}/><span/></div><div><b>Sk VPN</b><small>PRIVATE CONNECTION</small></div></div>
+      <button className="icon-button" aria-label="Профиль" onClick={() => setTab("profile")}><UserRound size={19}/></button>
+    </header>
+
+    {tab === "home" ? <>
+      <section className="welcome">
+        <div className="live-pill"><span/> TELEGRAM MINI APP</div>
+        <h1>Твой интернет.<br/><em>Твои правила.</em></h1>
+        <p>Простой доступ к прокси для Telegram — в одном удобном месте.</p>
+      </section>
+
+      <section className="connect-card">
+        <div className="card-top"><span className="muted-label">ТЕКУЩИЙ СЕРВЕР</span><span className="setup-state"><i/> НАСТРОЙКА</span></div>
+        <div className="selected-server"><span className="flag">{region.flag}</span><div><b>{region.name}</b><small>{region.city} · {region.tag}</small></div><button className="change" onClick={() => setTab("servers")}>Изменить <ChevronRight size={15}/></button></div>
+        <div className="orb-wrap"><div className="orb-ring ring-one"/><div className="orb-ring ring-two"/><div className="orb"><Shield size={35}/></div></div>
+        <div className="connection-copy"><b>Скоро подключение</b><span>Мы готовим серверную инфраструктуру</span></div>
+        <button className="connect-button" onClick={() => setNotice(true)}><LockKeyhole size={17}/> Подключение скоро</button>
+        <p className="secure-note"><LockKeyhole size={12}/> Реальное подключение пока не запущено</p>
+      </section>
+
+      <section className="section-head"><div><small>SK VPN</small><h2>Всё под контролем</h2></div><span className="tiny-chip">BETA</span></section>
+      <div className="feature-grid">
+        <div className="feature"><Globe2/><b>Локации</b><span>Выбор страны</span></div>
+        <div className="feature"><Zap/><b>Быстрый доступ</b><span>Через Telegram</span></div>
+        <div className="feature"><Shield/><b>Приватность</b><span>Защищённое соединение</span></div>
+        <div className="feature"><Signal/><b>Статус</b><span>Мониторинг серверов</span></div>
+      </div>
+    </> : tab === "servers" ? <>
+      <div className="page-heading"><small>ЛОКАЦИИ</small><h1>Выбери сервер</h1><p>Выбор страны сохранится в приложении.</p></div>
+      <div className="server-list">{regions.map(item => <button key={item.id} className={selected === item.id ? "server-row chosen" : "server-row"} onClick={() => {setSelected(item.id);setTab("home");}}><span className="flag">{item.flag}</span><span className="server-name"><b>{item.name}</b><small>{item.city} · {item.tag}</small></span>{selected === item.id ? <span className="selected-check"><Check size={16}/></span> : <ChevronRight size={17}/>}</button>)}</div>
+      <div className="info-box"><CircleHelp size={17}/><span>Список стран предварительный. Доступность серверов появится после запуска инфраструктуры.</span></div>
+    </> : <>
+      <div className="page-heading"><small>ТВОЙ АККАУНТ</small><h1>Профиль</h1><p>Управление Sk VPN внутри Telegram.</p></div>
+      <div className="profile-card"><div className="avatar">S</div><div><b>Пользователь Telegram</b><small>Аккаунт будет привязан через Telegram</small></div></div>
+      <div className="info-box"><Shield size={17}/><span>Мы подключим авторизацию Telegram после настройки проверки initData на сервере.</span></div>
+    </>}
+
+    <nav className="bottom-nav"><button className={tab==="home"?"active":""} onClick={()=>setTab("home")}><Shield/><span>Главная</span></button><button className={tab==="servers"?"active":""} onClick={()=>setTab("servers")}><Globe2/><span>Серверы</span></button><button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")}><UserRound/><span>Профиль</span></button></nav>
+    {notice && <div className="toast-backdrop" onClick={()=>setNotice(false)}><div className="toast-card" onClick={e=>e.stopPropagation()}><div className="toast-icon"><LockKeyhole/></div><h3>Скоро будет доступно</h3><p>Сейчас мы настраиваем серверы Sk VPN. Подключение появится после завершения тестирования.</p><button onClick={()=>setNotice(false)}>Понятно</button></div></div>}
+  </main>;
+}
