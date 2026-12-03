@@ -22,7 +22,7 @@ export function registerTelegramWebhook(app) {
 
   async function configureWebhook() {
     try {
-      const response = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+      const response = await fetch(\`https://api.telegram.org/bot\${token}/setWebhook\`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -43,12 +43,12 @@ export function registerTelegramWebhook(app) {
   }
 
   async function sendStart(chatId) {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    const response = await fetch(\`https://api.telegram.org/bot\${token}/sendMessage\`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: "Добро пожаловать в Sk VPN! Открой приложение, чтобы посмотреть доступные локации и статус сервиса.\\n\\nПодключение появится после запуска и проверки прокси-серверов.",
+        text: "Добро пожаловать в Sk VPN! Открой приложение, чтобы посмотреть доступные локации и статус сервиса.\n\nПодключение появится после запуска и проверки прокси-серверов.",
         reply_markup: {
           inline_keyboard: [[{ text: "Открыть Sk VPN", web_app: { url: parsedUrl.toString() } }]]
         }
@@ -72,7 +72,7 @@ export function registerTelegramWebhook(app) {
     const message = req.body?.message;
     const text = String(message?.text || "");
     const chatId = message?.chat?.id;
-    if (chatId && /^\\/start(?:\\s|$)/.test(text)) {
+    if (chatId && /^\/start(?:\s|$)/.test(text)) {
       try {
         await sendStart(chatId);
       } catch (error) {
