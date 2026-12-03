@@ -6,12 +6,15 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
 
 const { Pool } = pg;
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
 const DATABASE_URL = process.env.DATABASE_URL;
 const isProduction = process.env.NODE_ENV === "production";
+const sessionSecret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
+if (isProduction && !process.env.SESSION_SECRET) console.warn("SESSION_SECRET is missing; sessions will reset when the service restarts. Set a persistent secret in Railway.");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 if (!DATABASE_URL) {
@@ -39,7 +42,7 @@ app.use(session({
     createTableIfMissing: true
   }),
   name: "skpay.sid",
-  secret: process.env.SESSION_SECRET || (isProduction ? "" : "local-skpay-development-secret-change-me"),
+  secret: sessionSecret,
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -49,13 +52,6 @@ app.use(session({
     maxAge: 7 * 24 * 60 * 60 * 1000
   }
 }));
-
-app.use((req, res, next) => {
-  if (isProduction && !process.env.SESSION_SECRET) {
-    return res.status(503).json({ error: "Server setup incomplete: SESSION_SECRET is missing." });
-  }
-  next();
-});
 
 async function initializeDatabase() {
   await pool.query(`
