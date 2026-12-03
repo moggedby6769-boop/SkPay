@@ -22,7 +22,7 @@ export function registerTelegramWebhook(app) {
 
   async function configureWebhook() {
     try {
-      const response = await fetch(\`https://api.telegram.org/bot\${token}/setWebhook\`, {
+      const response = await fetch('https://api.telegram.org/bot' + token + '/setWebhook', {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -43,7 +43,7 @@ export function registerTelegramWebhook(app) {
   }
 
   async function sendStart(chatId) {
-    const response = await fetch(\`https://api.telegram.org/bot\${token}/sendMessage\`, {
+    const response = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
