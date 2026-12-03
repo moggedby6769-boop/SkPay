@@ -11,36 +11,35 @@ import { randomBytes } from "node:crypto";
 const { Pool } = pg;
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
-const DATABASE_URL = process.env.DATABASE_URL;
+const DATABASE_URL = process.env.DATABASE_URL?.trim();
 const isProduction = process.env.NODE_ENV === "production";
 const sessionSecret = process.env.SESSION_SECRET || randomBytes(32).toString("hex");
-if (isProduction && !process.env.SESSION_SECRET) console.warn("SESSION_SECRET is missing; sessions will reset when the service restarts. Set a persistent secret in Railway.");
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const memoryUsers = new Map();
+let nextMemoryId = 1;
+let pool = null;
 
-if (!DATABASE_URL) {
-  console.error("DATABASE_URL is missing. Add the Railway Postgres reference to the SkPay service.");
-  process.exit(1);
+if (isProduction && !process.env.SESSION_SECRET) {
+  console.warn("SESSION_SECRET is missing; sessions will reset when the service restarts.");
 }
 
-const pool = new Pool({
-  connectionString: DATABASE_URL,
-  max: 10,
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 10_000,
-  ...(process.env.PGSSL === "true" ? { ssl: { rejectUnauthorized: false } } : {})
-});
+if (DATABASE_URL) {
+  pool = new Pool({
+    connectionString: DATABASE_URL,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+    ...(process.env.PGSSL === "true" ? { ssl: { rejectUnauthorized: false } } : {})
+  });
+} else {
+  console.warn("DATABASE_URL is not configured. Starting in TEMPORARY in-memory mode; accounts and sessions will be lost when the service restarts.");
+}
 
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "20kb" }));
 
-const PgSession = connectPgSimple(session);
-app.use(session({
-  store: new PgSession({
-    pool,
-    tableName: "user_sessions",
-    createTableIfMissing: true
-  }),
+const sessionConfig = {
   name: "skpay.sid",
   secret: sessionSecret,
   resave: false,
@@ -51,9 +50,20 @@ app.use(session({
     sameSite: "lax",
     maxAge: 7 * 24 * 60 * 60 * 1000
   }
-}));
+};
+
+if (pool) {
+  const PgSession = connectPgSimple(session);
+  sessionConfig.store = new PgSession({
+    pool,
+    tableName: "user_sessions",
+    createTableIfMissing: true
+  });
+}
+app.use(session(sessionConfig));
 
 async function initializeDatabase() {
+  if (!pool) return;
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
       id BIGSERIAL PRIMARY KEY,
@@ -79,16 +89,60 @@ function publicUser(row) {
   };
 }
 
-function requireAuth(req, res, next) {
-  if (!req.session.userId) return res.status(401).json({ error: "Требуется вход в аккаунт." });
-  next();
+async function findUserByEmail(email) {
+  if (pool) {
+    const result = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
+    return result.rows[0] || null;
+  }
+  return memoryUsers.get(email) || null;
+}
+
+async function findUserById(id) {
+  if (pool) {
+    const result = await pool.query(
+      "SELECT id, email, display_name, password_hash, role, bonus_points, created_at FROM users WHERE id = $1",
+      [id]
+    );
+    return result.rows[0] || null;
+  }
+  return [...memoryUsers.values()].find(user => String(user.id) === String(id)) || null;
+}
+
+async function createUser({ email, name, passwordHash, role }) {
+  if (pool) {
+    const result = await pool.query(
+      "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, email, display_name, password_hash, role, bonus_points, created_at",
+      [email, name, passwordHash, role]
+    );
+    return result.rows[0];
+  }
+  if (memoryUsers.has(email)) {
+    const error = new Error("duplicate email");
+    error.code = "23505";
+    throw error;
+  }
+  const user = {
+    id: nextMemoryId++,
+    email,
+    display_name: name,
+    password_hash: passwordHash,
+    role,
+    bonus_points: 0,
+    created_at: new Date().toISOString()
+  };
+  memoryUsers.set(email, user);
+  return user;
 }
 
 app.get("/api/health", async (_req, res) => {
+  if (!pool) {
+    return res.json({ ok: true, database: "not_configured", mode: "temporary_memory", warning: "Accounts are not persistent until PostgreSQL is connected." });
+  }
   try {
     await pool.query("SELECT 1");
-    res.json({ ok: true, database: "connected" });
-  } catch {
+    res.json({ ok: true, database: "connected", mode: "postgres" });
+  } catch (error) {
+    console.error("Health check database error:", error);
     res.status(503).json({ ok: false, database: "unavailable" });
   }
 });
@@ -99,19 +153,16 @@ app.post("/api/auth/register", async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     if (name.length < 2 || name.length > 40) return res.status(400).json({ error: "Имя должно содержать от 2 до 40 символов." });
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ error: "Укажи корректный email." });
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) return res.status(400).json({ error: "Укажи корректный email." });
     if (password.length < 8 || password.length > 72) return res.status(400).json({ error: "Пароль должен содержать от 8 до 72 символов." });
 
     const passwordHash = await bcrypt.hash(password, 12);
     const role = process.env.ADMIN_EMAIL && email === process.env.ADMIN_EMAIL.trim().toLowerCase() ? "admin" : "user";
-    const result = await pool.query(
-      "INSERT INTO users (email, display_name, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, email, display_name, role, bonus_points, created_at",
-      [email, name, passwordHash, role]
-    );
-    req.session.userId = String(result.rows[0].id);
+    const user = await createUser({ email, name, passwordHash, role });
+    req.session.userId = String(user.id);
     req.session.save(error => {
       if (error) return res.status(500).json({ error: "Не удалось создать сессию. Попробуй ещё раз." });
-      res.status(201).json({ user: publicUser(result.rows[0]) });
+      res.status(201).json({ user: publicUser(user) });
     });
   } catch (error) {
     if (error?.code === "23505") return res.status(409).json({ error: "Аккаунт с таким email уже существует." });
@@ -124,8 +175,7 @@ app.post("/api/auth/login", async (req, res) => {
   try {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
-    const result = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
-    const user = result.rows[0];
+    const user = await findUserByEmail(email);
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
       return res.status(401).json({ error: "Неверный email или пароль." });
     }
@@ -146,15 +196,12 @@ app.post("/api/auth/login", async (req, res) => {
 app.get("/api/auth/me", async (req, res) => {
   if (!req.session.userId) return res.json({ user: null });
   try {
-    const result = await pool.query(
-      "SELECT id, email, display_name, role, bonus_points, created_at FROM users WHERE id = $1",
-      [req.session.userId]
-    );
-    if (!result.rows[0]) {
+    const user = await findUserById(req.session.userId);
+    if (!user) {
       req.session.destroy(() => {});
       return res.json({ user: null });
     }
-    res.json({ user: publicUser(result.rows[0]) });
+    res.json({ user: publicUser(user) });
   } catch (error) {
     console.error("Session lookup error:", error);
     res.status(500).json({ error: "Не удалось загрузить профиль." });
@@ -174,13 +221,15 @@ app.use(express.static(path.resolve(__dirname, "../dist")));
 app.get("*", (_req, res) => res.sendFile(path.resolve(__dirname, "../dist/index.html")));
 
 initializeDatabase()
-  .then(() => app.listen(PORT, "0.0.0.0", () => console.log(`SkPay server listening on ${PORT}`)))
+  .then(() => app.listen(PORT, "0.0.0.0", () => {
+    console.log(`SkPay server listening on ${PORT} (${pool ? "PostgreSQL" : "temporary memory mode"})`);
+  }))
   .catch(error => {
     console.error("Database initialization failed:", error);
     process.exit(1);
   });
 
 process.on("SIGTERM", async () => {
-  await pool.end();
+  if (pool) await pool.end();
   process.exit(0);
 });
