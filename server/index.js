@@ -7,6 +7,7 @@ import connectPgSimple from "connect-pg-simple";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
+import { registerTelegramWebhook } from "./telegram.js";
 
 const { Pool } = pg;
 const app = express();
@@ -215,6 +216,8 @@ app.post("/api/auth/logout", (req, res) => {
     res.json({ ok: true });
   });
 });
+
+registerTelegramWebhook(app);
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "API endpoint not found." }));
 app.use(express.static(path.resolve(__dirname, "../dist")));
