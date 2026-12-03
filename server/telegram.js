@@ -18,13 +18,37 @@ export function registerTelegramWebhook(app) {
     throw new Error("TELEGRAM_WEB_APP_URL must be a valid HTTPS URL.");
   }
 
+  const webhookUrl = new URL("/api/telegram/webhook", parsedUrl).toString();
+
+  async function configureWebhook() {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          url: webhookUrl,
+          secret_token: webhookSecret,
+          allowed_updates: ["message"]
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) {
+        console.error("Telegram webhook registration failed:", result.description || response.status);
+        return;
+      }
+      console.log("Telegram webhook registered successfully.");
+    } catch (error) {
+      console.error("Telegram webhook registration failed:", error?.message || "network error");
+    }
+  }
+
   async function sendStart(chatId) {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: "Добро пожаловать в Sk VPN! Открой приложение, чтобы посмотреть доступные локации и статус сервиса.\n\nПодключение появится после запуска и проверки прокси-серверов.",
+        text: "Добро пожаловать в Sk VPN! Открой приложение, чтобы посмотреть доступные локации и статус сервиса.\\n\\nПодключение появится после запуска и проверки прокси-серверов.",
         reply_markup: {
           inline_keyboard: [[{ text: "Открыть Sk VPN", web_app: { url: parsedUrl.toString() } }]]
         }
@@ -48,7 +72,7 @@ export function registerTelegramWebhook(app) {
     const message = req.body?.message;
     const text = String(message?.text || "");
     const chatId = message?.chat?.id;
-    if (chatId && /^\/start(?:\s|$)/.test(text)) {
+    if (chatId && /^\\/start(?:\\s|$)/.test(text)) {
       try {
         await sendStart(chatId);
       } catch (error) {
@@ -56,4 +80,6 @@ export function registerTelegramWebhook(app) {
       }
     }
   });
+
+  void configureWebhook();
 }
